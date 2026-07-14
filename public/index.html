@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pending — follow requests that went nowhere</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  :root{
+    --bg:#0b0b0f;
+    --panel:#131318;
+    --panel-2:#1a1a21;
+    --line:#26262f;
+    --text:#eceaf0;
+    --dim:#8a8796;
+    --dimmer:#5b5866;
+    --accent:#e0507a;
+    --accent-soft:rgba(224,80,122,.12);
+    --green:#4ec98a;
+    --radius:14px;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  body{
+    font-family:'Inter',system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    padding:48px 24px 80px;
+    background-image:
+      radial-gradient(900px 500px at 15% -10%, rgba(224,80,122,.09), transparent 60%),
+      radial-gradient(800px 500px at 90% 0%, rgba(120,90,220,.07), transparent 55%);
+  }
+
+  .wrap{max-width:760px;margin:0 auto}
+
+  header{margin-bottom:36px}
+  h1{
+    font-size:30px;font-weight:700;letter-spacing:-.02em;
+    display:flex;align-items:baseline;gap:12px;
+  }
+  h1 .count{
+    font-family:'JetBrains Mono',monospace;
+    font-size:14px;font-weight:500;
+    color:var(--accent);
+    background:var(--accent-soft);
+    padding:4px 10px;border-radius:999px;
+    letter-spacing:0;
+  }
+  .sub{color:var(--dim);font-size:14px;margin-top:8px;line-height:1.5}
+
+  .drop{
+    border:1.5px dashed var(--line);
+    border-radius:var(--radius);
+    padding:28px;
+    text-align:center;
+    cursor:pointer;
+    transition:.18s;
+    background:var(--panel);
+    margin-bottom:20px;
+  }
+  .drop:hover{border-color:var(--dimmer);background:var(--panel-2)}
+  .drop.hot{border-color:var(--accent);background:var(--accent-soft)}
+  .drop strong{display:block;font-size:15px;font-weight:600;margin-bottom:5px}
+  .drop span{font-size:13px;color:var(--dim)}
+  .drop code{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--dimmer)}
+
+  .searchbox{position:relative;margin-bottom:14px}
+  .searchbox svg{
+    position:absolute;left:16px;top:50%;transform:translateY(-50%);
+    width:17px;height:17px;stroke:var(--dimmer);fill:none;stroke-width:2;
+  }
+  input[type=text]{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    color:var(--text);
+    font:500 15px/1 'Inter',sans-serif;
+    padding:15px 16px 15px 44px;
+    outline:none;transition:.15s;
+  }
+  input[type=text]:focus{border-color:var(--accent);background:var(--panel-2)}
+  input::placeholder{color:var(--dimmer);font-weight:400}
+
+  .verdict{
+    border-radius:var(--radius);
+    padding:16px 18px;
+    margin-bottom:14px;
+    display:flex;align-items:center;gap:13px;
+    font-size:14px;
+    animation:pop .22s cubic-bezier(.2,.9,.3,1.3);
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+  @media (prefers-reduced-motion: reduce){ .verdict{animation:none} }
+  .verdict.hit{background:var(--accent-soft);border:1px solid rgba(224,80,122,.28)}
+  .verdict.miss{background:rgba(78,201,138,.09);border:1px solid rgba(78,201,138,.22)}
+  .verdict .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .verdict.hit .dot{background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .verdict.miss .dot{background:var(--green);box-shadow:0 0 12px var(--green)}
+  .verdict b{font-family:'JetBrains Mono',monospace;font-weight:500}
+  .verdict .txt{flex:1}
+  .verdict button{
+    background:transparent;border:1px solid var(--line);
+    color:var(--dim);border-radius:8px;
+    padding:6px 11px;font:500 12px 'Inter';cursor:pointer;transition:.15s;
+  }
+  .verdict button:hover{color:var(--text);border-color:var(--dimmer)}
+
+  .list{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+  }
+  .row{
+    display:flex;align-items:center;gap:12px;
+    padding:13px 16px;
+    border-bottom:1px solid var(--line);
+    transition:.12s;
+  }
+  .row:last-child{border-bottom:none}
+  .row:hover{background:var(--panel-2)}
+  .av{
+    width:30px;height:30px;border-radius:50%;flex:none;
+    display:grid;place-items:center;
+    font:600 12px 'Inter';color:#fff;
+  }
+  .row .name{
+    flex:1;font-family:'JetBrains Mono',monospace;
+    font-size:13.5px;color:var(--text);
+    overflow-wrap:anywhere;
+  }
+  .row a{color:var(--dimmer);text-decoration:none;font-size:12px;transition:.15s}
+  .row a:hover{color:var(--dim)}
+  .row .x{
+    background:none;border:none;color:var(--dimmer);
+    cursor:pointer;font-size:19px;line-height:1;
+    padding:2px 6px;border-radius:6px;transition:.15s;
+  }
+  .row .x:hover{color:var(--accent);background:var(--accent-soft)}
+
+  .empty{padding:44px 20px;text-align:center;color:var(--dimmer);font-size:14px}
+
+  .bar{
+    display:flex;justify-content:space-between;align-items:center;
+    margin-top:16px;font-size:12.5px;color:var(--dimmer);
+  }
+  .bar button{
+    background:none;border:none;color:var(--dimmer);
+    cursor:pointer;font:400 12.5px 'Inter';
+    text-decoration:underline;text-underline-offset:3px;
+  }
+  .bar button:hover{color:var(--accent)}
+
+  .toast{
+    position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(80px);
+    background:var(--panel-2);border:1px solid var(--line);
+    padding:11px 18px;border-radius:999px;font-size:13px;
+    opacity:0;transition:.25s cubic-bezier(.2,.9,.3,1.2);pointer-events:none;
+    max-width:90vw;text-align:center;
+  }
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Pending <span class="count" id="count">0</span></h1>
+    <p class="sub">Follow requests you sent that were never accepted. Drop your Instagram export below, then search any username to check.</p>
+  </header>
+
+  <div class="drop" id="drop">
+    <strong>Drop your export file here</strong>
+    <span>or click to browse — <code>pending_follow_requests.html</code> (HTML or JSON export)</span>
+    <input type="file" id="file" accept=".html,.htm,.json" hidden>
+  </div>
+
+  <div class="searchbox">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input type="text" id="q" placeholder="Search a username… (Enter to add if not found)" autocomplete="off" spellcheck="false">
+  </div>
+
+  <div id="verdict"></div>
+
+  <div class="list" id="list"></div>
+
+  <div class="bar">
+    <span id="stat">Synced with server</span>
+    <button id="export">Export JSON</button>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SKIP = new Set(['','p','explore','accounts','directory','about','legal','developer','reel','reels','stories','tv','privacy','terms','help','api','oauth','web','direct']);
+
+let names = new Set();
+
+const $ = id => document.getElementById(id);
+const norm = u => u.trim().replace(/^@/,'').replace(/\/+$/,'').split('/').pop().toLowerCase();
+
+async function api(path, method = 'GET', body){
+  const r = await fetch(path, {
+    method,
+    headers: body ? {'Content-Type': 'application/json'} : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!r.ok) throw new Error(await r.text().catch(() => '') || ('HTTP ' + r.status));
+  return r.json();
+}
+
+function toast(msg){
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('on'), 2100);
+}
+
+/* deterministic avatar color from username */
+function hue(s){
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+/* ---------- parsing (in-browser) ---------- */
+function parseExport(text){
+  const found = new Set();
+  const push = v => { const u = v.toLowerCase(); if (!SKIP.has(u)) found.add(u); };
+
+  /* 1. any instagram.com/username URL in the raw text (HTML hrefs, JSON hrefs) */
+  for (const m of text.matchAll(/instagram\.com\/([A-Za-z0-9._]{1,30})/g)) push(m[1]);
+
+  /* 2. anchor text that looks like a bare username */
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  for (const a of doc.querySelectorAll('a')){
+    const t = a.textContent.trim();
+    if (/^[A-Za-z0-9._]{1,30}$/.test(t)) push(t);
+  }
+
+  /* 3. IG's JSON export variant: "value": "username" */
+  for (const m of text.matchAll(/"value"\s*:\s*"([A-Za-z0-9._]{1,30})"/g)) push(m[1]);
+
+  /* 4. table format: <td>Username</td><td>the_username</td> (current IG HTML export) */
+  for (const m of text.matchAll(/>\s*(?:Username|Nume de utilizator)\s*<\/td><td[^>]*>([A-Za-z0-9._]{1,30})<\/td>/gi)) push(m[1]);
+
+  /* 4b. same thing via DOM, tolerant to markup/whitespace changes */
+  for (const td of doc.querySelectorAll('td')){
+    if (/^(Username|Nume de utilizator)$/i.test(td.textContent.trim())){
+      const next = td.nextElementSibling;
+      if (next){
+        const v = next.textContent.trim();
+        if (/^[A-Za-z0-9._]{1,30}$/.test(v)) push(v);
+      }
+    }
+  }
+
+  return [...found];
+}
+
+async function ingest(text){
+  const parsed = parseExport(text);
+  if (!parsed.length){ toast('No usernames found in that file'); return; }
+  try{
+    const r = await api('/api/import', 'POST', { usernames: parsed });
+    await refresh();
+    toast(r.added ? `Added ${r.added} new — ${parsed.length} found in file`
+                  : `No new profiles (${parsed.length} found, all tracked)`);
+  }catch(e){ toast('Import failed: ' + e.message); }
+}
+
+/* ---------- render ---------- */
+function render(){
+  const q = $('q').value.trim();
+  const key = q ? norm(q) : '';
+  const all = [...names].sort();
+  const shown = key ? all.filter(n => n.includes(key)) : all;
+
+  $('count').textContent = names.size;
+  $('stat').textContent = names.size
+    ? `${names.size} pending · synced with server`
+    : 'Synced with server';
+
+  const v = $('verdict');
+  if (!key){
+    v.innerHTML = '';
+  } else if (names.has(key)){
+    v.innerHTML = `<div class="verdict hit">
+      <div class="dot"></div>
+      <div class="txt"><b>@${key}</b> never accepted your request.</div>
+      <button data-rm="${key}">They accepted — remove</button>
+    </div>`;
+  } else {
+    v.innerHTML = `<div class="verdict miss">
+      <div class="dot"></div>
+      <div class="txt"><b>@${key}</b> is not in the pending list.</div>
+      <button data-add="${key}">Add manually</button>
+    </div>`;
+  }
+
+  $('list').innerHTML = shown.length
+    ? shown.map(n => {
+        const h = hue(n);
+        return `<div class="row">
+          <div class="av" style="background:linear-gradient(135deg,hsl(${h} 55% 45%),hsl(${(h+40)%360} 55% 38%))">${n[0].toUpperCase()}</div>
+          <div class="name">${n}</div>
+          <a href="https://instagram.com/${n}" target="_blank" rel="noopener">open ↗</a>
+          <button class="x" data-rm="${n}" title="Remove">×</button>
+        </div>`;
+      }).join('')
+    : `<div class="empty">${names.size ? 'No match in your list.' : 'Nothing tracked yet — drop your export above.'}</div>`;
+}
+
+async function refresh(){
+  try{
+    names = new Set(await api('/api/names'));
+  }catch(e){
+    toast('Cannot reach server: ' + e.message);
+  }
+  render();
+}
+
+/* ---------- actions ---------- */
+async function addName(u){
+  try{
+    const r = await api('/api/names', 'POST', { username: u });
+    names.add(norm(u));
+    render();
+    toast(r.added ? `Added @${norm(u)}` : `@${norm(u)} already in list`);
+  }catch(e){ toast('Add failed: ' + e.message); }
+}
+
+async function removeName(u){
+  try{
+    await api('/api/names/' + encodeURIComponent(u), 'DELETE');
+    names.delete(u);
+    render();
+    toast(`Removed @${u}`);
+  }catch(e){ toast('Remove failed: ' + e.message); }
+}
+
+/* ---------- events ---------- */
+const drop = $('drop'), file = $('file');
+
+drop.onclick = () => file.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('hot'); };
+drop.ondragleave = () => drop.classList.remove('hot');
+drop.ondrop = e => {
+  e.preventDefault(); drop.classList.remove('hot');
+  const f = e.dataTransfer.files[0];
+  if (f) f.text().then(ingest);
+};
+file.onchange = e => {
+  const f = e.target.files[0];
+  if (f) f.text().then(ingest);
+  file.value = '';
+};
+
+$('q').oninput = render;
+$('q').onkeydown = e => {
+  if (e.key !== 'Enter') return;
+  const u = norm($('q').value);
+  if (!u || names.has(u)) return;
+  $('q').value = '';
+  addName(u);
+};
+
+document.body.addEventListener('click', e => {
+  const rm = e.target.dataset && e.target.dataset.rm;
+  const add = e.target.dataset && e.target.dataset.add;
+  if (rm) removeName(rm);
+  if (add){ $('q').value = ''; addName(add); }
+});
+
+$('export').onclick = () => {
+  const blob = new Blob([JSON.stringify([...names].sort(), null, 1)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'pending-follows.json';
+  a.click();
+};
+
+refresh();
+</script>
+</body>
+</html>
